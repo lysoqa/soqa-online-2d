@@ -36,5 +36,8 @@ Szenarien per JavaScript, z. B. `newChar('Test','magier','w',0,0); UI.sel=SAVE.c
 Mehrspieler mit zwei Tabs: Tab 1 `startWorld('host')` (Code in `NET.code`), Tab 2 eigenen Helden anlegen und `startWorld('join','CODE')`.
 Nach Tests `localStorage.removeItem('soqa-online-2d-save')`. Der Nutzer testet das Spielgefühl selbst. Balance-Werte in `data.js`.
 
-## Noch offen
-- Kein Git-Repo, kein Release, noch nicht im Soqa Launcher. Veröffentlichen nur auf ausdrückliches Ja des Nutzers (Ablauf wie bei Soqa Online: Version in `data.js`, Zip `index.html js lib`, `gh release create`).
+## Releases (Soqa Launcher)
+Repo `lysoqa/soqa-online-2d` (öffentlich), seit Soqa Launcher 0.11.0 im Regal. Der Launcher holt das Spiel aus dem neuesten Release (Eintrag in `C:/Users/lk24/Projekte/Soulgrind/src/games.default.json`).
+1. `GAME_VERSION` in `js/data.js` erhöhen (Host und Gäste brauchen dieselbe Version), committen, pushen. Commits mit `339582153+lysoqa@users.noreply.github.com`, nie mit privater E-Mail.
+2. Zip: `C:\Windows\System32\tar.exe -a -cf SoqaOnline2D-<version>.zip index.html js lib`
+3. `gh release create v<version> SoqaOnline2D-<version>.zip --title "Soqa Online 2D <version>" --notes-file notes-<version>.md`. Patch Notes auf Deutsch, für Spieler.
