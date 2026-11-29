@@ -1,0 +1,5 @@
+*.zip
+/*.png
+/probe/
+.claude/settings.local.json
+notes-*.md
