@@ -213,7 +213,7 @@ function updatePlates() {
   for (const pl of V.players.values()) {
     if (pl.id === NET.myId) continue;
     const e = R.ents.get('p:' + pl.id); if (!e) continue;
-    show('p:' + pl.id, e.x, e.y + 3.6 + (pl.mounted ? 1.6 : 0), e.z, pl.name + (pl.dead ? ' (tot)' : ''), '#7fe08a', pl.hp, pl.maxHp, true);
+    show('p:' + pl.id, e.x, e.y + heroHeight(e.look) + .4 + (pl.mounted ? 1.6 : 0), e.z, pl.name + (pl.dead ? ' (tot)' : ''), '#7fe08a', pl.hp, pl.maxHp, true);
   }
   for (const n of R.npcs) if (Math.hypot(n.def.x - ME.x, n.def.z - ME.z) < 16) show('n:' + n.def.id, n.def.x, npcQuestState(n.def.id) ? 5 : 3.7, n.def.z, n.def.name + (n.def.title ? ` <${n.def.title}>` : ''), '#ffd84a', 1, 1, false);
   for (const [, p] of R.plates) if (!p.used) p.d.style.display = 'none';
@@ -237,7 +237,61 @@ function blit(g, spr, sx, sy, ax, ay, sc, flip, dead, alpha) {
 function humanFrame(key, look, dir, walk, swing, cast, mounted) {
   return cached(`H|${key}|${dir}|${walk}|${swing}|${cast ? 1 : 0}|${mounted ? 1 : 0}`, () => paintHumanoid(look, dir, walk, swing, cast, mounted));
 }
+// Held aus einem SpriteCook-Blatt zeichnen (Aufbau siehe HERO_SHEET_FILES in sprites.js)
+function drawSheetHero(g, sh, x, z, y, rot, e, size) {
+  const one = sh.art === 'eine', has = a => sh.img[a] || sh.img['vorne_' + a];
+  const dir = dirOf(rot), sc = sh.scale * size;
+  // Blickrichtung: nur eine Ansicht -> nach links spiegeln (bei hoch/runter die letzte Richtung behalten)
+  if (Math.abs(Math.sin(rot)) > .15) e.faceL = Math.sin(rot) < 0;
+  const flip = one ? !!e.faceL : dir === 2 && Math.sin(rot) < 0;
+  // Zeitpunkte merken, damit Tod und Sprung von vorn abgespielt werden
+  if (e.dead && !e.deadAt0) e.deadAt0 = e.t; if (!e.dead) e.deadAt0 = 0;
+  const air = (y || 0) > .05; if (air && !e.jumpAt0) e.jumpAt0 = e.t; if (!air) e.jumpAt0 = 0;
+  const moving = e.mv > 0 && !e.dead && !e.mounted;
+  let anim = 'stehen', timed = null;
+  if (e.dead) { if (has('tod')) { anim = 'tod'; timed = e.t - e.deadAt0; } }
+  else if (e.mounted) anim = 'stehen';
+  else if (air && has('sprung')) { anim = 'sprung'; timed = e.t - e.jumpAt0; }
+  else if (e.swing > 0 && has('angriff')) anim = 'angriff';
+  else if (moving) anim = 'laufen';
+  else if (e.cast) anim = has('zaubern') ? 'zaubern' : has('angriff') ? 'angriff' : 'stehen';
+  const d = e.mounted || (e.dead && !one) ? 2 : dir, dname = ['vorne', 'hinten', 'seite'][d];
+  const img = sh.art === 'einzeln' ? sh.img[dname + '_' + anim] : sh.img[anim];
+  const frames = Math.max(1, Math.floor(img.width / sh.frame));
+  let frame;
+  if (anim === 'angriff' && e.swing > 0) frame = Math.min(frames - 1, Math.floor((1 - e.swing) * frames));
+  else if (timed != null) frame = Math.min(frames - 1, Math.floor(timed * HERO_SHEET_FPS[anim]));
+  else frame = e.dead ? 0 : Math.floor(e.t * HERO_SHEET_FPS[anim]) % frames;
+  // Ausschnitt im Blatt
+  const cw = sh.art === 'drei' ? sh.cell : sh.frame, srcX = frame * sh.frame + (sh.art === 'drei' ? d * sh.cell : 0);
+  let sx = SX(x), sy = SY(z, anim === 'sprung' ? 0 : y);   // Sprung-Bilder heben die Figur selbst an
+  // Angriff ohne eigene Bilder: kurzer Ausfallschritt in Blickrichtung
+  if (e.swing > 0 && !e.dead && anim !== 'angriff') { const off = Math.sin(e.swing * Math.PI) * 4; sx += Math.round(Math.sin(rot) * off); sy += Math.round(Math.cos(rot) * off * .6); }
+  if (e.mounted && !e.dead) {
+    const hf = cached('horse|' + walkFrame(e, true), () => paintHorse(walkFrame(e, true)));
+    const hflip = dir === 2 ? flip : Math.sin(rot) < 0;
+    blit(g, hf, sx, sy, 21, 32, 1, hflip);
+    const cut = Math.round(sh.top + (sh.foot - sh.top) * .7);   // nur Oberkörper über dem Sattel
+    return sheetBlit(g, img, srcX, cw, cut, sx, sy - 19, cut, sc, hflip, false, null);
+  }
+  sheetBlit(g, img, srcX, cw, sh.frame, sx, sy, sh.foot, sc, flip, e.dead && anim !== 'tod', e.dead ? .9 : null);
+  if (e.cast && !e.dead && Math.random() < .5) particle(x + rnd(-.7, .7), heroHeight({ sheet: sh }) * size + rnd(0, .5), z, 0, 1, 0, .4, .14, 0x9ae0ff);
+}
+function sheetBlit(g, img, srcX, srcW, srcH, sx, sy, ay, sc, flip, dead, alpha) {
+  const w = Math.round(srcW * sc), hh = Math.round(srcH * sc), ox = Math.round(srcW / 2 * sc), oy = Math.round(ay * sc);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  if (alpha != null) g.globalAlpha = alpha;
+  g.save(); g.translate(sx, sy);
+  if (dead) g.rotate(flip ? -Math.PI / 2 : Math.PI / 2);
+  if (flip && !dead) g.scale(-1, 1);
+  g.drawImage(img, srcX, 0, srcW, srcH, -ox, -oy + (dead ? 2 : 0), w, hh);
+  g.restore();
+  if (alpha != null) g.globalAlpha = 1;
+  g.imageSmoothingEnabled = false;
+}
+function heroHeight(look) { const s = look && look.sheet; return s && s.ready ? (s.foot - s.top) * s.scale / PPU : 3.2; }
 function drawHuman(g, key, look, x, z, y, rot, e, size = 1) {
+  if (look.sheet && look.sheet.ready) return drawSheetHero(g, look.sheet, x, z, y, rot, e, size);
   const dir = dirOf(rot), flip = dir === 2 && Math.sin(rot) < 0;
   const walk = e.mounted ? 0 : walkFrame(e), sw = swingFrame(e.swing), sx = SX(x);
   let sy = SY(z, y);
@@ -302,13 +356,13 @@ function drawPlayer(g, e) {
   drawHuman(g, e.key, e.look, e.x, e.z, e.y || 0, e.rot, e);
 }
 function drawStatic(g, o) {
-  const s = o.spr, sx = SX(o.x), sy = SY(o.z);
+  const s = o.spr, sx = SX(o.x), sy = SY(o.z), sc = s.sc || 1;
   let alpha = null;
   if (o.fade && INGAME) {   // durchsichtig, wenn ich dahinter stehe
-    const top = o.z - s.h, half = s.c.width / PPU / 2 * .8, ax = o.x + (s.c.width / 2 - s.ax) / PPU;
+    const top = o.z - (sc !== 1 ? s.c.height * sc / PPU : s.h), half = s.c.width * sc / PPU / 2 * .8, ax = o.x + (s.c.width / 2 - s.ax) * sc / PPU;
     if (ME.z < o.z - .2 && ME.z > top + .5 && Math.abs(ME.x - ax) < half) alpha = .45;
   }
-  blit(g, s.c, sx, sy, s.ax, s.ay, 1, o.flip, false, alpha);
+  blit(g, s.c, sx, sy, s.ax, s.ay, sc, o.flip, false, alpha);
 }
 function drawGather(g, n) {
   if (GATHER_PICKED.has(n.id)) return;
@@ -450,7 +504,7 @@ function renderWorld(dt) {
 function pickAt(cx, cy) {
   const w = screenToWorld(cx, cy); let best = null, bz = -1e9;
   const test = (id, x, z, bw, bh, y = 0) => { if (Math.abs(w.x - x) < bw / 2 && w.z < z + .5 && w.z > z - y - bh && z > bz) { bz = z; best = id; } };
-  for (const [id, e] of R.ents) { if (e.x === null) continue; if (e.en && e.en.dead && e.deadT > 6) continue; const b = e.en ? entBox(e) : [1.8, e.mounted ? 4.6 : 3.2]; test(id, e.x, e.z, Math.max(1.4, b[0]), b[1], e.y || 0); }
+  for (const [id, e] of R.ents) { if (e.x === null) continue; if (e.en && e.en.dead && e.deadT > 6) continue; const b = e.en ? entBox(e) : [1.8, heroHeight(e.look) + (e.mounted ? 1.4 : 0)]; test(id, e.x, e.z, Math.max(1.4, b[0]), b[1], e.y || 0); }
   for (const n of R.npcs) test('n:' + n.def.id, n.def.x, n.def.z, 1.8, 3.2);
   for (const n of GATHER_NODES) if (!GATHER_PICKED.has(n.id)) test('g:' + n.id, n.x, n.z, 1.8, 2);
   return best;

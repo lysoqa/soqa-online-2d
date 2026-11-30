@@ -225,7 +225,48 @@ function heroLook(cls, female, skin, hair, glow) {
   if (cls === 'priester') return { ...base, body: 0xe8e4d8, accent: 0xe8b23a, robe: true, legs: 0xd8d4c8, weapon: 'mace', offhand: 'book', belt: 0xe8b23a, boots: 0x8a7050, cape: 0xe8b23a };
   return { ...base, body: 0x6a4a2a, accent: 0x3a6a2a, legs: 0x5a3e22, hood: female ? null : 0x3a6a2a, weapon: 'bow', belt: 0x3a2414, cape: 0x3a6a2a, gloves: 0x4a3020, beard: true };
 }
-function heroLookOf(p) { const glow = p.glow ? parseInt(RARITY[p.glow].color.slice(1), 16) : null; return heroLook(p.cls, p.gen === 'w', p.skin, p.hair, glow); }
+function heroLookOf(p) {
+  const glow = p.glow ? parseInt(RARITY[p.glow].color.slice(1), 16) : null;
+  const look = heroLook(p.cls, p.gen === 'w', p.skin, p.hair, glow);
+  const sh = HERO_SHEETS[p.cls + '|' + (p.gen === 'w' ? 'w' : 'm')];
+  if (sh) look.sheet = sh;
+  return look;
+}
+
+// ============================================================
+// Helden-Bilder aus SpriteCook (assets/helden). Fehlt ein Bild, wird die Figur im Code gezeichnet.
+// Bilder liegen nebeneinander (frame = Breite/Höhe eines Bildes). Seite = Blick nach rechts.
+// Zwei Arten:
+//   'einzeln': je Richtung eine Datei  <name>_<vorne|hinten|seite>_<anim>.png  (Krieger)
+//   'drei':    alle 3 Richtungen in jedem Bild nebeneinander (vorne | hinten | seite, je cell breit)
+//              Datei <name>_<anim>.png  (Magierin)
+//   'eine':    nur eine Ansicht (schräg von vorne, Blick nach rechts), nach links gespiegelt
+//              Datei <name>_<anim>.png  (Priester)
+// Weitere Animationen, wenn vorhanden: angriff (Schlag/Schuss), zaubern, sprung, tod
+// foot = Höhe der Füße im Bild, top = Kopf/Hut oben, scale = Größe im Spiel (1 = Original)
+// anims: zaubern ist freiwillig; fehlt es, wird beim Zaubern "stehen" gezeigt.
+// ============================================================
+const HERO_SHEET_FPS = { stehen: 6, laufen: 11, zaubern: 10, angriff: 14, sprung: 11, tod: 10 };
+const HERO_SHEET_FILES = {
+  'krieger|m': { name: 'krieger', art: 'einzeln', frame: 80, foot: 77, top: 7, scale: .5, anims: ['stehen', 'laufen'] },
+  'priester|m': { name: 'priester', art: 'eine', frame: 84, foot: 80, top: 5, scale: .47, anims: ['stehen', 'laufen', 'angriff', 'sprung', 'tod'] },
+  'jaeger|w': { name: 'jaegerin', art: 'einzeln', frame: 86, foot: 82, top: 6, scale: .47, anims: ['stehen', 'laufen'] },
+  'magier|w': { name: 'magierin', art: 'drei', frame: 72, cell: 24, foot: 64, top: 8, scale: .6, anims: ['stehen', 'laufen', 'zaubern'] },
+};
+const HERO_SHEETS = {};
+function loadHeroSheets() {
+  for (const key in HERO_SHEET_FILES) {
+    const def = HERO_SHEET_FILES[key], sh = { ...def, ready: false, img: {} };
+    let left = 0;
+    const load = (k, file) => { const im = new Image(); left++; im.onload = () => { if (--left === 0) sh.ready = true; }; im.onerror = () => { sh.broken = true; }; im.src = 'assets/helden/' + file; sh.img[k] = im; };
+    for (const anim of def.anims) {
+      if (def.art !== 'einzeln') load(anim, `${def.name}_${anim}.png`);
+      else for (const dir of ['vorne', 'hinten', 'seite']) load(dir + '_' + anim, `${def.name}_${dir}_${anim}.png`);
+    }
+    HERO_SHEETS[key] = sh;
+  }
+}
+loadHeroSheets();
 const NPC_LOOKS = {
   guard: { body: 0xa8afb8, accent: 0x2e5aa8, helmet: 0xb8bfc8, plume: 0x2e5aa8, weapon: 'sword', offhand: 'shield', pauldron: 0x9098a0, skin: 0xd8a878, hair: 0x3a2414, beard: true },
   farmer: { body: 0x8a6a3a, accent: 0x5a8a3a, legs: 0x5a4a3a, strawhat: true, skin: 0xe8b890, hair: 0x8a5a2a, female: true },

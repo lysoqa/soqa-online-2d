@@ -275,9 +275,27 @@ function buildScenery() {
 }
 
 // ---------- Lager und Gebäude ----------
-function house(x, z, rot, w = 7, d = 6, wall = 0xd8c8a0, roof = 0x8a3a2a) {
+// Gebäude-Bilder aus SpriteCook: assets/gebaeude/<name>.png. Fehlt ein Bild, wird das Haus im Code gezeichnet.
+// BUILDING_EXTRA = wie viele Welteinheiten das Bild breiter ist als die Grundfläche (Sockel, Schilder, Dachüberstand)
+const BUILDING_EXTRA = { haus: 2, wohnhaus: 3, haendler: 3, burg: 2, schmiede: 3, trankladen: 3, stall: 3, muehle: 3, tempel: 3, magierturm: 1.5 };
+const BUILDING_IMGS = {};
+function buildingImg(name, spr, widthUnits) {
+  let b = BUILDING_IMGS[name];
+  if (!b) { b = BUILDING_IMGS[name] = { img: null, spr: [] }; const im = new Image(); im.onload = () => { b.img = im; for (const s of b.spr) applyBuildingImg(s, im); }; im.src = `assets/gebaeude/${name}.png`; }
+  spr.wU = widthUnits; b.spr.push(spr);
+  if (b.img) applyBuildingImg(spr, b.img);
+}
+// Bild einmal sauber auf Spielgröße verkleinern (Füße = unterste Ecke des Bildes)
+function applyBuildingImg(s, im) {
+  const sc = s.wU * PPU / im.width, w = Math.round(im.width * sc), hh = Math.round(im.height * sc);
+  const { c, g } = mk(w, hh); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, hh);
+  Object.assign(s, { c, ax: w / 2, ay: hh - Math.max(1, Math.round(3 * sc)), sc: 1, h: hh / PPU });
+}
+function house(x, z, rot, w = 7, d = 6, wall = 0xd8c8a0, roof = 0x8a3a2a, img = 'haus') {
   const sw = rot % 2 ? d : w, sd = rot % 2 ? w : d;
-  addStatic(houseSprite(sw, sd, wall, roof, rot === 0), x, z + sd / 2, { kind: 'house' });
+  const spr = { ...houseSprite(sw, sd, wall, roof, rot === 0) };
+  buildingImg(img, spr, sw + (BUILDING_EXTRA[img] ?? 2));
+  addStatic(spr, x, z + sd / 2, { kind: 'house' });
   addSolid({ x0: x - sw / 2, x1: x + sw / 2, z0: z - sd / 2, z1: z + sd / 2 });
 }
 function tent(x, z, c = 0x8a6a3a) { addStatic(tentSprite(c), x, z + 2); addSolid({ x, z, r: 2.4 }); }
@@ -293,8 +311,13 @@ function campfire(x, z) { addStatic(fireBaseSprite(), x, z, { fade: false }); WO
 function banner(x, z, c) { addStatic(bannerSprite(c), x, z); addSolid({ x, z, r: .4 }); }
 function buildCamps() {
   // Eichenhain
-  house(-18, -14, 0); house(18, -18, 0, 8, 6, 0xd8c8a0, 0x3a5a8a); house(-22, 8, 1); house(24, 18, 3, 7, 6, 0xc8b890, 0x6a4a2a); house(-6, 24, 2, 9, 6);
-  addStatic(towerSprite(), -15, -22 + 3); addSolid({ x: -15, z: -22, r: 3.4 });
+  // Welches Gebäude-Bild wo steht (Namen siehe BUILDING_EXTRA)
+  house(-18, -14, 0, 7, 6, 0xd8c8a0, 0x8a3a2a, 'magierturm');   // bei Magister Olvar
+  house(18, -18, 0, 8, 6, 0xd8c8a0, 0x3a5a8a, 'stall');          // bei Stallmeister Rolf
+  house(-22, 8, 1, 7, 6, 0xd8c8a0, 0x8a3a2a, 'wohnhaus');
+  house(24, 18, 3, 7, 6, 0xc8b890, 0x6a4a2a, 'muehle');          // bei Bäuerin Hilde
+  house(-6, 24, 2, 9, 6, 0xd8c8a0, 0x8a3a2a, 'schmiede');        // bei Schmiedin Grete
+  { const t = { ...towerSprite() }; buildingImg('burg', t, 9); addStatic(t, -15, -22 + 3); addSolid({ x: -15, z: -22, r: 3.4 }); }
   addStatic(wellSprite(), 0, 1.2); addSolid({ x: 0, z: 0, r: 2 });
   for (const [x, z, c] of [[12, 9, 0xd8b83a], [-6, 19, 0x8a8a8a]]) { addStatic(stallSprite(c), x, z + .7); addSolid({ x0: x - 1.5, x1: x + 1.5, z0: z - .7, z1: z + .7 }); }
   addStatic(anvilSprite(), -3, 14, { fade: false });
@@ -304,7 +327,7 @@ function buildCamps() {
   const outpost = (cx, cz, flag, tents) => {
     palisade(cx, cz, 20, [Math.atan2(-cz, -cx), Math.atan2(-cz, -cx) + Math.PI], tents === 'ice' ? 0x8a9aa8 : 0x5a3a20);
     tent(cx - 10, cz - 8, tents === 'ice' ? 0xa8b8c8 : 0x7a5a3a); tent(cx + 10, cz - 9, 0x8a6a3a); tent(cx - 9, cz + 11, 0x6a5a3a);
-    house(cx + 9, cz + 10, 3, 6, 5, tents === 'ice' ? 0xc8d0d8 : 0xb8a888, flag);
+    house(cx + 9, cz + 10, 3, 6, 5, tents === 'ice' ? 0xc8d0d8 : 0xb8a888, flag, { swamp: 'haendler', lava: 'schmiede', ice: 'trankladen' }[tents]);
     banner(cx + 3, cz - 3, flag); campfire(cx, cz);
   };
   outpost(CAMPS.moorwacht.x, CAMPS.moorwacht.z, 0x2e5aa8, 'swamp');

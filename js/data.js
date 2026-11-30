@@ -1,7 +1,7 @@
 // ============================================================
 // Soqa Online 2D – ALLE Spielwerte stehen hier
 // ============================================================
-const GAME_VERSION = '0.1.0';
+const GAME_VERSION = '0.1.1';
 const SAVE_KEY = 'soqa-online-2d-save';
 const MAX_LEVEL = 20;
 const GCD = 1.2;                 // globale Abklingzeit (Sekunden)
